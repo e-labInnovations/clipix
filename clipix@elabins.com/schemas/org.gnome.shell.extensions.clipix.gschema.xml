@@ -59,7 +59,7 @@
 
     <key name="toggle-history" type="as">
       <default><![CDATA[['<Super><Shift>v']]]></default>
-      <summary>Open the clipboard history at the cursor</summary>
+      <summary>Open the full menu at the cursor</summary>
     </key>
 
     <key name="toggle-snippets" type="as">

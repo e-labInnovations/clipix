@@ -101,7 +101,7 @@ export default class ClipixExtension extends Extension {
             this._settings.connect('changed::show-indicator', () => this._syncIndicator()),
         ];
 
-        this._addKeybinding('toggle-history', () => this._cursorMenu.toggle('history'));
+        this._addKeybinding('toggle-history', () => this._cursorMenu.toggle('all'));
         this._addKeybinding('toggle-snippets', () => this._cursorMenu.toggle('snippets'));
         this._addKeybinding('clear-history-shortcut', () => this.clearHistory());
 

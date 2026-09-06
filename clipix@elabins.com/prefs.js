@@ -14,7 +14,7 @@ import {SnippetStore} from './lib/store.js';
  * translated when the page is built rather than at module scope. */
 function shortcutDefinitions() {
     return [
-        ['toggle-history', _('Show clipboard history'), _('Opens the history at the mouse cursor')],
+        ['toggle-history', _('Show clipboard menu'), _('Opens history and snippets at the mouse cursor')],
         ['toggle-snippets', _('Show snippets'), _('Opens the snippets menu at the mouse cursor')],
         ['clear-history-shortcut', _('Clear history'), _('Throws away every stored clipping')],
     ];
