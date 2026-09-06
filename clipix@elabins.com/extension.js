@@ -28,19 +28,25 @@ const KEYBINDING_MODES = Shell.ActionMode.NORMAL |
 
 const ClipixIndicator = GObject.registerClass(
 class ClipixIndicator extends PanelMenu.Button {
-    constructor(controller) {
+    constructor(controller, iconPath) {
         super(0.5, 'Clipix');
         this._controller = controller;
         this._router = null;
 
         this.add_child(new St.Icon({
-            icon_name: 'edit-paste-symbolic',
+            gicon: Gio.icon_new_for_string(iconPath),
             style_class: 'system-status-icon',
         }));
+        /* PopupMenu.open() quietly refuses to show an empty menu, so the
+         * contents have to be in place before the first click rather than
+         * being built from the open handler. */
+        this.rebuild();
 
+        /* Refresh once the menu is out of the way, never underneath the
+         * pointer. */
         this.menu.connect('open-state-changed', (_menu, isOpen) => {
-            if (isOpen)
-                this._router = fillMenu(this.menu, this._controller, 'all');
+            if (!isOpen)
+                this.rebuild();
         });
 
         this._keyPressId = this.menu.actor.connect('key-press-event', (_actor, event) => {
@@ -48,6 +54,10 @@ class ClipixIndicator extends PanelMenu.Button {
                 return Clutter.EVENT_STOP;
             return Clutter.EVENT_PROPAGATE;
         });
+    }
+
+    rebuild() {
+        this._router = fillMenu(this.menu, this._controller, 'all');
     }
 
     destroy() {
@@ -69,10 +79,11 @@ export default class ClipixExtension extends Extension {
             limit: this._settings.get_int('history-size'),
         });
         this.history.load();
+        this.history.connect(() => this._refreshMenus());
 
         this.snippets = new SnippetStore();
         this.snippets.load();
-        this.snippets.watch(() => this._refreshOpenMenus());
+        this.snippets.watch(() => this._refreshMenus());
 
         this._cursorMenu = new CursorMenu(this);
 
@@ -82,7 +93,7 @@ export default class ClipixExtension extends Extension {
         this._settingsIds = [
             this._settings.connect('changed::history-size', () => {
                 this.history.limit = this._settings.get_int('history-size');
-                this._refreshOpenMenus();
+                this._refreshMenus();
             }),
             this._settings.connect('changed::persist-history', () => {
                 this.history.persist = this._settings.get_boolean('persist-history');
@@ -181,11 +192,12 @@ export default class ClipixExtension extends Extension {
         if (maxSize > 0 && new TextEncoder().encode(text).length > maxSize)
             return;
 
-        if (this.history.add(text))
-            this._refreshOpenMenus();
+        this.history.add(text);
     }
 
-    _refreshOpenMenus() {
+    _refreshMenus() {
+        if (this._indicator && !this._indicator.menu.isOpen)
+            this._indicator.rebuild();
         if (this._cursorMenu?.isOpen)
             this._cursorMenu.open(this._cursorMenu.mode);
     }
@@ -201,7 +213,8 @@ export default class ClipixExtension extends Extension {
     _syncIndicator() {
         const wanted = this._settings.get_boolean('show-indicator');
         if (wanted && !this._indicator) {
-            this._indicator = new ClipixIndicator(this);
+            this._indicator = new ClipixIndicator(
+                this, `${this.path}/icons/clipix-symbolic.svg`);
             Main.panel.addToStatusArea(this.uuid, this._indicator);
         } else if (!wanted && this._indicator) {
             this._indicator.destroy();

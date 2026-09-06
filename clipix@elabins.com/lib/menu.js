@@ -74,11 +74,14 @@ class MarkRouter {
         if (!this._active)
             return false;
 
-        const unicode = Clutter.keyval_to_unicode(event.get_key_symbol());
-        if (!unicode)
+        /* GJS hands gunichar back as a string on some versions and as a
+         * code point on others. */
+        const raw = event.get_key_unicode();
+        const character = typeof raw === 'string' ? raw : String.fromCharCode(raw);
+        if (!character)
             return false;
 
-        const item = this._active.get(String.fromCharCode(unicode));
+        const item = this._active.get(character);
         if (!item)
             return false;
 
