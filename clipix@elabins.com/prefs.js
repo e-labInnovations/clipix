@@ -10,11 +10,15 @@ import {ExtensionPreferences, gettext as _} from
 
 import {SnippetStore} from './lib/store.js';
 
-const SHORTCUTS = [
-    ['toggle-history', _('Show clipboard history'), _('Opens the history at the mouse cursor')],
-    ['toggle-snippets', _('Show snippets'), _('Opens the snippets menu at the mouse cursor')],
-    ['clear-history-shortcut', _('Clear history'), _('Throws away every stored clipping')],
-];
+/* gettext is only usable once an extension context exists, so the strings are
+ * translated when the page is built rather than at module scope. */
+function shortcutDefinitions() {
+    return [
+        ['toggle-history', _('Show clipboard history'), _('Opens the history at the mouse cursor')],
+        ['toggle-snippets', _('Show snippets'), _('Opens the snippets menu at the mouse cursor')],
+        ['clear-history-shortcut', _('Clear history'), _('Throws away every stored clipping')],
+    ];
+}
 
 function accelLabel(accel) {
     if (!accel)
@@ -271,7 +275,7 @@ export default class ClipixPreferences extends ExtensionPreferences {
         });
         page.add(group);
 
-        for (const [key, title, subtitle] of SHORTCUTS)
+        for (const [key, title, subtitle] of shortcutDefinitions())
             group.add(new ShortcutRow(settings, key, title, subtitle));
 
         return page;
