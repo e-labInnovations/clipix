@@ -10,9 +10,33 @@ import Gio from 'gi://Gio';
 export const DATA_DIR = GLib.build_filenamev([GLib.get_user_data_dir(), 'clipix']);
 export const HISTORY_FILE = GLib.build_filenamev([DATA_DIR, 'history.json']);
 export const SNIPPETS_FILE = GLib.build_filenamev([DATA_DIR, 'snippets.json']);
+export const IMAGE_DIR = GLib.build_filenamev([DATA_DIR, 'images']);
+
+/* Clipboard image types worth keeping, best first. */
+const IMAGE_EXTENSIONS = new Map([
+    ['image/png', 'png'],
+    ['image/webp', 'webp'],
+    ['image/jpeg', 'jpg'],
+    ['image/gif', 'gif'],
+    ['image/bmp', 'bmp'],
+]);
+
+export const SUPPORTED_IMAGE_TYPES = [...IMAGE_EXTENSIONS.keys()];
+
+export function imageExtension(mimetype) {
+    return IMAGE_EXTENSIONS.get(mimetype) ?? null;
+}
 
 function ensureDataDir() {
     GLib.mkdir_with_parents(DATA_DIR, 0o700);
+}
+
+function deleteQuietly(path) {
+    try {
+        Gio.File.new_for_path(path).delete(null);
+    } catch {
+        // Already gone, which is all we wanted.
+    }
 }
 
 function readJson(path, fallback) {
@@ -138,12 +162,8 @@ export class HistoryStore extends JsonStore {
         }
         const raw = readJson(this._path, []);
         this._items = (Array.isArray(raw) ? raw : [])
-            .filter(item => item && typeof item.text === 'string' && item.text !== '')
-            .map(item => ({
-                id: item.id ?? newId('h'),
-                text: item.text,
-                ts: item.ts ?? 0,
-            }));
+            .map(item => this._restore(item))
+            .filter(item => item !== null);
         this._trim();
     }
 
@@ -153,18 +173,61 @@ export class HistoryStore extends JsonStore {
     }
 
     erase() {
-        try {
-            Gio.File.new_for_path(this._path).delete(null);
-        } catch {
-            // Nothing stored yet; nothing to erase.
+        deleteQuietly(this._path);
+        for (const item of this._items) {
+            if (item.type === 'image')
+                deleteQuietly(item.path);
         }
+    }
+
+    /* Entries written before images existed carry no type. */
+    _restore(item) {
+        if (!item)
+            return null;
+
+        if (item.type === 'image') {
+            if (!item.path || !item.hash ||
+                !GLib.file_test(item.path, GLib.FileTest.EXISTS))
+                return null;
+            return {
+                id: item.id ?? newId('h'),
+                type: 'image',
+                hash: item.hash,
+                path: item.path,
+                mimetype: item.mimetype ?? 'image/png',
+                ts: item.ts ?? 0,
+            };
+        }
+
+        if (typeof item.text !== 'string' || item.text === '')
+            return null;
+
+        return {
+            id: item.id ?? newId('h'),
+            type: 'text',
+            text: item.text,
+            ts: item.ts ?? 0,
+        };
     }
 
     _trim() {
         if (this._items.length <= this._limit)
             return false;
-        this._items.length = this._limit;
+        const dropped = this._items.splice(this._limit);
+        this._dropImages(dropped);
         return true;
+    }
+
+    /* An image file is shared by every entry with the same hash, so it only
+     * goes when the last of them does. */
+    _dropImages(entries) {
+        for (const entry of entries) {
+            if (entry.type !== 'image')
+                continue;
+            if (this._items.some(item => item.hash === entry.hash))
+                continue;
+            deleteQuietly(entry.path);
+        }
     }
 
     _changed() {
@@ -186,16 +249,80 @@ export class HistoryStore extends JsonStore {
         if (existing > 0)
             this._items.splice(existing, 1);
 
-        this._items.unshift({id: newId('h'), text, ts: GLib.get_real_time()});
+        this._items.unshift({
+            id: newId('h'),
+            type: 'text',
+            text,
+            ts: GLib.get_real_time(),
+        });
         this._trim();
         this._changed();
         return true;
     }
 
+    /* Stores the bytes under their own checksum, so copying the same picture
+     * twice reuses one file instead of filling the disk. */
+    addImage(bytes, mimetype) {
+        const extension = imageExtension(mimetype);
+        if (!extension || !bytes || bytes.get_size() === 0)
+            return false;
+
+        const hash = GLib.compute_checksum_for_bytes(GLib.ChecksumType.SHA256, bytes);
+        const existing = this._items.findIndex(item => item.hash === hash);
+        if (existing === 0) {
+            this._items[0].ts = GLib.get_real_time();
+            return false;
+        }
+
+        if (existing > 0) {
+            const [entry] = this._items.splice(existing, 1);
+            entry.ts = GLib.get_real_time();
+            this._items.unshift(entry);
+            this._changed();
+            return true;
+        }
+
+        GLib.mkdir_with_parents(IMAGE_DIR, 0o700);
+        const path = GLib.build_filenamev([IMAGE_DIR, `${hash}.${extension}`]);
+        if (!GLib.file_test(path, GLib.FileTest.EXISTS)) {
+            try {
+                Gio.File.new_for_path(path).replace_contents(
+                    bytes.get_data(), null, false,
+                    Gio.FileCreateFlags.REPLACE_DESTINATION, null);
+            } catch (e) {
+                logError(e, 'Clipix: could not store a clipboard image');
+                return false;
+            }
+        }
+
+        this._items.unshift({
+            id: newId('h'),
+            type: 'image',
+            hash,
+            path,
+            mimetype,
+            ts: GLib.get_real_time(),
+        });
+        this._trim();
+        this._changed();
+        return true;
+    }
+
+    /* Drops image entries whose file has gone missing underneath us. */
+    clearMissing() {
+        const before = this._items.length;
+        this._items = this._items.filter(item =>
+            item.type !== 'image' || GLib.file_test(item.path, GLib.FileTest.EXISTS));
+        if (this._items.length !== before)
+            this._changed();
+    }
+
     clear() {
         if (this._items.length === 0)
             return;
+        const dropped = this._items;
         this._items = [];
+        this._dropImages(dropped);
         this._changed();
     }
 }

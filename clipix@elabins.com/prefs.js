@@ -245,6 +245,13 @@ export default class ClipixPreferences extends ExtensionPreferences {
             () => settings.set_int('max-item-size', maxSize.value * 1024));
         history.add(maxSize);
 
+        const storeImages = new Adw.SwitchRow({
+            title: _('Store images'),
+            subtitle: _('Keep copied pictures alongside text'),
+        });
+        settings.bind('store-images', storeImages, 'active', 0);
+        history.add(storeImages);
+
         const persist = new Adw.SwitchRow({
             title: _('Remember across restarts'),
             subtitle: _('Stores the history on disk in ~/.local/share/clipix'),

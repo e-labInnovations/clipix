@@ -20,6 +20,11 @@
       <summary>Page the preferences window should open on</summary>
     </key>
 
+    <key name="store-images" type="b">
+      <default>true</default>
+      <summary>Keep copied images in the history</summary>
+    </key>
+
     <key name="max-item-size" type="i">
       <default>0</default>
       <range min="0" max="10485760"/>

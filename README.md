@@ -25,7 +25,8 @@ History              Snippet
 
 ## Features
 
-- **Clipboard history** — deduplicated, newest first, persisted across reboots
+- **Clipboard history** — text *and* images, deduplicated, newest first,
+  persisted across reboots
 - **Grouped like Clipy** — folders of ten: `1 - 10`, `11 - 20`, …
 - **Snippets** — folders of text you paste often, editable in preferences
 - **Menus at the cursor** — not just in the panel
@@ -73,6 +74,7 @@ Both shortcuts are rebindable under **Preferences → Shortcuts**.
 | Setting | Meaning |
 | --- | --- |
 | Items to keep | How many clippings the history holds |
+| Store images | Keep copied pictures alongside text |
 | Items per folder | How many entries each menu folder shows |
 | Largest clipping | Clippings above this size are ignored |
 | Remember across restarts | Persist the history to disk |
@@ -82,7 +84,10 @@ Both shortcuts are rebindable under **Preferences → Shortcuts**.
 | Show panel icon | Put the Clipix icon in the top bar |
 | Confirm before clearing | Ask before emptying the history |
 
-History and snippets live in `~/.local/share/clipix/` as plain JSON.
+History and snippets live in `~/.local/share/clipix/` as plain JSON; copied
+images are written to `~/.local/share/clipix/images/`, named by content hash so
+the same picture is never stored twice. Images can be large, so if disk use
+matters, set **Largest clipping** to cap what gets kept.
 
 ## Development
 

@@ -5,6 +5,7 @@
  */
 
 import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
 import Mtk from 'gi://Mtk';
 import St from 'gi://St';
@@ -20,6 +21,8 @@ const MARKS = [...'1234567890'];
 
 const DIM_OPACITY = 140;
 
+const THUMBNAIL_SIZE = 22;
+
 /* Collapse newlines and runs of whitespace so every row is one tidy line. */
 function summarise(text, maxLength) {
     const flattened = text.replace(/\s+/gu, ' ').trim();
@@ -30,7 +33,7 @@ function summarise(text, maxLength) {
 
 const ClippingItem = GObject.registerClass(
 class ClippingItem extends PopupMenu.PopupBaseMenuItem {
-    constructor(mark, label) {
+    constructor(mark, label, thumbnailPath = null) {
         super();
 
         if (mark !== null) {
@@ -41,6 +44,15 @@ class ClippingItem extends PopupMenu.PopupBaseMenuItem {
             });
             markLabel.opacity = DIM_OPACITY;
             this.add_child(markLabel);
+        }
+
+        if (thumbnailPath !== null) {
+            this.add_child(new St.Icon({
+                gicon: Gio.icon_new_for_string(thumbnailPath),
+                icon_size: THUMBNAIL_SIZE,
+                style_class: 'clipix-thumbnail',
+                y_align: Clutter.ActorAlign.CENTER,
+            }));
         }
 
         this.label = new St.Label({
@@ -140,10 +152,12 @@ function addHistorySection(menu, controller, router) {
 
         group.forEach((entry, offset) => {
             const position = start + offset + 1;
+            const isImage = entry.type === 'image';
             const item = new ClippingItem(
                 showMarks ? `${position}.` : null,
-                summarise(entry.text, labelLength));
-            item.connect('activate', () => controller.activateText(entry.text));
+                isImage ? _('(Image)') : summarise(entry.text, labelLength),
+                isImage ? entry.path : null);
+            item.connect('activate', () => controller.activateEntry(entry));
             folder.menu.addMenuItem(item);
 
             if (offset < MARKS.length)

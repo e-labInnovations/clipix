@@ -11,6 +11,10 @@
     text-align: right;
 }
 
+.clipix-thumbnail {
+    margin-right: 0.5em;
+}
+
 .clipix-notice {
     font-style: italic;
 }

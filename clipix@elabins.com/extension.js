@@ -6,6 +6,7 @@
  */
 
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
@@ -21,6 +22,15 @@ import {ClipboardMonitor} from './lib/monitor.js';
 import {CursorMenu, fillMenu} from './lib/menu.js';
 import {HistoryStore, SnippetStore} from './lib/store.js';
 import {cancelPendingPaste, pasteToFocused} from './lib/paste.js';
+
+function readFileBytes(path) {
+    try {
+        const [ok, contents] = GLib.file_get_contents(path);
+        return ok ? new GLib.Bytes(contents) : null;
+    } catch {
+        return null;
+    }
+}
 
 const KEYBINDING_MODES = Shell.ActionMode.NORMAL |
                          Shell.ActionMode.OVERVIEW |
@@ -87,7 +97,10 @@ export default class ClipixExtension extends Extension {
 
         this._cursorMenu = new CursorMenu(this);
 
-        this._monitor = new ClipboardMonitor(text => this._onClipboardText(text));
+        this._monitor = new ClipboardMonitor({
+            onText: text => this._onClipboardText(text),
+            onImage: (bytes, mimetype) => this._onClipboardImage(bytes, mimetype),
+        });
         this._monitor.start();
 
         this._settingsIds = [
@@ -146,12 +159,37 @@ export default class ClipixExtension extends Extension {
         this._settings = value;
     }
 
+    /* Snippets only ever carry text. */
     activateText(text) {
         this._cursorMenu?.close();
         this._indicator?.menu.close();
         this._monitor.setText(text);
         this.history.add(text);
+        this._pasteIfWanted();
+    }
 
+    activateEntry(entry) {
+        if (entry.type !== 'image') {
+            this.activateText(entry.text);
+            return;
+        }
+
+        this._cursorMenu?.close();
+        this._indicator?.menu.close();
+
+        const bytes = readFileBytes(entry.path);
+        if (!bytes) {
+            /* The file went missing underneath us; drop the dead row. */
+            this.history.clearMissing();
+            return;
+        }
+
+        this._monitor.setImage(bytes, entry.mimetype);
+        this.history.addImage(bytes, entry.mimetype);
+        this._pasteIfWanted();
+    }
+
+    _pasteIfWanted() {
         if (this._settings.get_boolean('paste-on-select'))
             pasteToFocused();
     }
@@ -188,11 +226,24 @@ export default class ClipixExtension extends Extension {
     /* --- internals ------------------------------------------------- */
 
     _onClipboardText(text) {
-        const maxSize = this._settings.get_int('max-item-size');
-        if (maxSize > 0 && new TextEncoder().encode(text).length > maxSize)
+        if (this._tooLarge(new TextEncoder().encode(text).length))
             return;
 
         this.history.add(text);
+    }
+
+    _onClipboardImage(bytes, mimetype) {
+        if (!this._settings.get_boolean('store-images'))
+            return;
+        if (this._tooLarge(bytes.get_size()))
+            return;
+
+        this.history.addImage(bytes, mimetype);
+    }
+
+    _tooLarge(size) {
+        const maxSize = this._settings.get_int('max-item-size');
+        return maxSize > 0 && size > maxSize;
     }
 
     _refreshMenus() {
