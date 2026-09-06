@@ -32,14 +32,41 @@ export function imageExtension(mimetype) {
  * texture cache decode a full-size screenshot for every visible row. */
 const THUMBNAIL_PIXELS = 64;
 
+function thumbnailPath(hash) {
+    return GLib.build_filenamev([IMAGE_DIR, `${hash}.thumb.png`]);
+}
+
+function saveThumbnail(pixbuf, path) {
+    try {
+        pixbuf.savev(path, 'png', [], []);
+        return true;
+    } catch (e) {
+        logError(e, 'Clipix: could not write an image thumbnail');
+        return false;
+    }
+}
+
+/* Rebuilds a thumbnail from the stored image, for entries written before
+ * thumbnails existed and for ones whose thumbnail was deleted. */
+function ensureThumbnail(imagePath, path) {
+    if (GLib.file_test(path, GLib.FileTest.EXISTS))
+        return true;
+    try {
+        return saveThumbnail(GdkPixbuf.Pixbuf.new_from_file_at_scale(
+            imagePath, THUMBNAIL_PIXELS, THUMBNAIL_PIXELS, true), path);
+    } catch (e) {
+        logError(e, 'Clipix: could not rebuild an image thumbnail');
+        return false;
+    }
+}
+
 function writeThumbnail(bytes, path) {
     try {
         const stream = Gio.MemoryInputStream.new_from_bytes(bytes);
         const pixbuf = GdkPixbuf.Pixbuf.new_from_stream_at_scale(
             stream, THUMBNAIL_PIXELS, THUMBNAIL_PIXELS, true, null);
         stream.close(null);
-        pixbuf.savev(path, 'png', [], []);
-        return true;
+        return saveThumbnail(pixbuf, path);
     } catch (e) {
         logError(e, 'Clipix: could not build an image thumbnail');
         return false;
@@ -240,10 +267,8 @@ export class HistoryStore extends JsonStore {
             if (!item.path || !item.hash ||
                 !GLib.file_test(item.path, GLib.FileTest.EXISTS))
                 return null;
-            const thumbPath = item.thumbPath &&
-                GLib.file_test(item.thumbPath, GLib.FileTest.EXISTS)
-                ? item.thumbPath
-                : null;
+            const thumb = thumbnailPath(item.hash);
+            const thumbPath = ensureThumbnail(item.path, thumb) ? thumb : null;
             return {
                 id: item.id ?? newId('h'),
                 type: 'image',
@@ -342,7 +367,7 @@ export class HistoryStore extends JsonStore {
 
         GLib.mkdir_with_parents(IMAGE_DIR, 0o700);
         const path = GLib.build_filenamev([IMAGE_DIR, `${hash}.${extension}`]);
-        const thumbPath = GLib.build_filenamev([IMAGE_DIR, `${hash}.thumb.png`]);
+        const thumbPath = thumbnailPath(hash);
         if (!GLib.file_test(path, GLib.FileTest.EXISTS)) {
             try {
                 Gio.File.new_for_path(path).replace_contents(
