@@ -192,14 +192,6 @@ export class HistoryStore extends JsonStore {
         return true;
     }
 
-    remove(id) {
-        const index = this._items.findIndex(item => item.id === id);
-        if (index < 0)
-            return;
-        this._items.splice(index, 1);
-        this._changed();
-    }
-
     clear() {
         if (this._items.length === 0)
             return;
@@ -287,16 +279,6 @@ export class SnippetStore extends JsonStore {
         if (!folder)
             return;
         Object.assign(folder, props);
-        this._changed();
-    }
-
-    moveFolder(folderId, offset) {
-        const index = this._folders.findIndex(folder => folder.id === folderId);
-        const target = index + offset;
-        if (index < 0 || target < 0 || target >= this._folders.length)
-            return;
-        const [folder] = this._folders.splice(index, 1);
-        this._folders.splice(target, 0, folder);
         this._changed();
     }
 

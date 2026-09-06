@@ -21,7 +21,7 @@ const MARKS = [...'1234567890'];
 const DIM_OPACITY = 140;
 
 /* Collapse newlines and runs of whitespace so every row is one tidy line. */
-export function summarise(text, maxLength) {
+function summarise(text, maxLength) {
     const flattened = text.replace(/\s+/gu, ' ').trim();
     if (flattened.length <= maxLength)
         return flattened;

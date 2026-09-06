@@ -9,10 +9,11 @@ all: schemas
 schemas:
 	glib-compile-schemas $(SRC)/schemas
 
-check: schemas
+# Parses every module without resolving gi:// and resource:// imports, which
+# only exist inside gnome-shell.
+check:
 	@for f in $(SRC)/*.js $(SRC)/lib/*.js; do \
-		gjs -m -c "import('file://$(CURDIR)/$$f').catch(e => { if (!/gi:\/\/|resource:\/\//.test(e.message)) { print(e.message); imports.system.exit(1); } })" \
-			>/dev/null || { echo "FAILED: $$f"; exit 1; }; \
+		node --input-type=module --check < $$f || { echo "FAILED: $$f"; exit 1; }; \
 	done
 	@echo "syntax OK"
 

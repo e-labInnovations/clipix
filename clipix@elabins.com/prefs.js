@@ -160,6 +160,22 @@ class SnippetDialog extends Adw.Dialog {
     }
 });
 
+function askForName(parent, heading, value, onSave) {
+    const entry = new Gtk.Entry({text: value, activates_default: true});
+    const dialog = new Adw.AlertDialog({heading, extra_child: entry});
+    dialog.add_response('cancel', _('Cancel'));
+    dialog.add_response('save', _('Save'));
+    dialog.set_response_appearance('save', Adw.ResponseAppearance.SUGGESTED);
+    dialog.set_default_response('save');
+    dialog.set_close_response('cancel');
+    dialog.connect('response', (_dialog, response) => {
+        const name = entry.text.trim();
+        if (response === 'save' && name !== '')
+            onSave(name);
+    });
+    dialog.present(parent);
+}
+
 function confirm(parent, heading, body, confirmLabel, onConfirm) {
     const dialog = new Adw.AlertDialog({heading, body});
     dialog.add_response('cancel', _('Cancel'));
@@ -325,8 +341,10 @@ export default class ClipixPreferences extends ExtensionPreferences {
         };
 
         addFolder.connect('clicked', () => {
-            snippets.addFolder(_('New folder'));
-            rebuild();
+            askForName(window, _('New folder'), '', name => {
+                snippets.addFolder(name);
+                rebuild();
+            });
         });
 
         rebuild();
@@ -357,12 +375,10 @@ export default class ClipixPreferences extends ExtensionPreferences {
             css_classes: ['flat'],
         });
         rename.connect('clicked', () => {
-            const dialog = new SnippetDialog({name: folder.name, text: ''}, name => {
-                snippets.updateFolder(folder.id, {name: name || folder.name});
+            askForName(window, _('Rename folder'), folder.name, name => {
+                snippets.updateFolder(folder.id, {name});
                 rebuild();
             });
-            dialog.title = _('Rename folder');
-            dialog.present(window);
         });
         row.add_suffix(rename);
 
