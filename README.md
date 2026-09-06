@@ -1,32 +1,72 @@
-# Clipix
+<div align="center">
 
-Clipboard history and snippets for GNOME Shell, modelled on
-[Clipy](https://github.com/Clipy/Clipy) for macOS.
+<img src="clipix@elabins.com/icons/clipix-logo.svg" alt="Clipix" width="200">
 
-Everything you copy lands in a history. A hotkey drops that history at the
-mouse cursor, a number key picks an entry, and the entry is pasted straight
-into the window you were working in.
+**Clipboard history and snippets for GNOME Shell.**
+
+[![GNOME Shell](https://img.shields.io/badge/GNOME%20Shell-48%20%7C%2049-4a86cf)](https://release.gnome.org/)
+[![Session](https://img.shields.io/badge/session-Wayland%20%7C%20X11-4a86cf)](https://wayland.freedesktop.org/)
+[![License](https://img.shields.io/badge/license-GPL--3.0--or--later-4a86cf)](LICENSE)
+
+</div>
+
+---
+
+Clipix is a GNOME Shell port of [Clipy](https://github.com/Clipy/Clipy), the
+macOS clipboard manager. Everything you copy lands in a history. A hotkey drops
+that history **at the mouse cursor**, a number key picks an entry, and it is
+pasted straight into the window you were working in.
+
+```
+History              Snippet
+  1 - 10   >           Basic     >
+  11 - 20  >           Commands  >
+```
 
 ## Features
 
-- Clipboard history, deduplicated, most recent first
-- History bundled into folders of ten — `1 - 10`, `11 - 20`, … — the way Clipy
-  groups it
-- Snippet folders for text you paste often
-- Menus that open **at the mouse cursor**, not only in the panel
-- `1`–`9` and `0` pick an entry inside whichever folder is open
-- Paste on select, via a synthetic `Ctrl+V` that works on Wayland and X11
-- Top-bar icon carrying the same menu
-- History persisted to `~/.local/share/clipix/history.json`
+- **Clipboard history** — deduplicated, newest first, persisted across reboots
+- **Grouped like Clipy** — folders of ten: `1 - 10`, `11 - 20`, …
+- **Snippets** — folders of text you paste often, editable in preferences
+- **Menus at the cursor** — not just in the panel
+- **Keyboard first** — `1`–`9` and `0` pick an entry inside the open folder
+- **Paste on select** — a synthetic `Ctrl+V` that works on Wayland *and* X11
+- **Panel icon** — the same menu, one click away
 
-## Default shortcuts
+## Install
+
+Requires GNOME Shell 48 or 49.
+
+```sh
+git clone https://github.com/e-labInnovations/clipix.git
+cd clipix
+make install
+```
+
+Log out and back in — GNOME cannot load a new extension into a running Wayland
+session — then:
+
+```sh
+gnome-extensions enable clipix@elabins.com
+gnome-extensions prefs clipix@elabins.com
+```
+
+Installing onto another machine over SSH:
+
+```sh
+scripts/deploy.sh user@host
+```
+
+## Usage
 
 | Shortcut | Action |
 | --- | --- |
-| `Super+Shift+V` | Full menu — history and snippets — at the cursor |
-| `Super+Shift+B` | Snippets only, at the cursor |
+| `Super`+`Shift`+`V` | Full menu — history and snippets — at the cursor |
+| `Super`+`Shift`+`B` | Snippets only, at the cursor |
+| `1`–`9`, `0` | Pick an entry inside the open folder |
+| `Esc` | Close the menu |
 
-Both are configurable under Preferences → Shortcuts.
+Both shortcuts are rebindable under **Preferences → Shortcuts**.
 
 ## Settings
 
@@ -42,34 +82,14 @@ Both are configurable under Preferences → Shortcuts.
 | Show panel icon | Put the Clipix icon in the top bar |
 | Confirm before clearing | Ask before emptying the history |
 
-## Requirements
-
-GNOME Shell 48 or 49, Wayland or X11.
-
-## Install
-
-```sh
-make install
-```
-
-Then log out and back in, and enable it:
-
-```sh
-gnome-extensions enable clipix@elabins.com
-gnome-extensions prefs clipix@elabins.com
-```
-
-To install onto another machine over SSH:
-
-```sh
-scripts/deploy.sh user@host
-```
+History and snippets live in `~/.local/share/clipix/` as plain JSON.
 
 ## Development
 
 ```sh
 make check     # parse every module
 make schemas   # compile the GSettings schema
+make install   # install into ~/.local/share/gnome-shell/extensions
 make pack      # build a shell-extension.zip
 ```
 
@@ -79,19 +99,18 @@ Watch the shell's own log while testing:
 journalctl -f -o cat /usr/bin/gnome-shell
 ```
 
-Two things worth knowing before you debug this:
+Two traps that cost real time on this codebase:
 
 - **GNOME caches extension modules for the life of a session.** Editing
-  `extension.js` or anything under `lib/` and then running
-  `gnome-extensions disable && … enable` will keep running the *old* code. Under
-  Wayland the only way to load a change is to log out and back in. `prefs.js` is
-  loaded by a separate process, so closing the preferences window is enough
-  there.
-- **`PopupMenu.open()` returns early when a menu is empty**, so a menu whose
-  contents are built from its own `open-state-changed` handler can never open.
-  Fill menus before opening them.
+  `extension.js` or anything under `lib/` and then running `gnome-extensions
+  disable && … enable` keeps running the *old* code. Under Wayland the only way
+  to load a change is to log out and back in. `prefs.js` runs in its own
+  process, so closing the preferences window is enough there.
+- **`PopupMenu.open()` returns early when the menu is empty.** A menu whose
+  contents are built from its own `open-state-changed` handler can therefore
+  never open — fill menus *before* opening them.
 
-## Layout
+### Layout
 
 | Path | Purpose |
 | --- | --- |
@@ -102,4 +121,14 @@ Two things worth knowing before you debug this:
 | `lib/menu.js` | Menu building and the cursor popup |
 | `lib/paste.js` | Synthetic `Ctrl+V` |
 | `lib/confirm.js` | Confirmation dialog |
-| `icons/` | Panel icon |
+| `icons/` | Panel icon and logo |
+
+## Credits
+
+- [Clipy](https://github.com/Clipy/Clipy) — the macOS app this follows
+- [Lucide](https://lucide.dev/) (ISC) — the `clipboard-list` icon the panel mark
+  is drawn from
+
+## License
+
+[GPL-3.0-or-later](LICENSE)
