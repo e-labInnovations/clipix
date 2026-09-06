@@ -89,6 +89,25 @@ images are written to `~/.local/share/clipix/images/`, named by content hash so
 the same picture is never stored twice. Images can be large, so if disk use
 matters, set **Largest clipping** to cap what gets kept.
 
+## Resource use
+
+Clipix is meant to sit in the background and cost nothing:
+
+- **No polling.** The extension runs inside the compositor, so it is *told* when
+  the clipboard owner changes rather than waking up to check.
+- **Menus are built on demand** and released half a second after they close, so
+  a history nobody is looking at holds no actors. Copying a hundred things
+  while the menu is shut costs one rebuild, not a hundred.
+- **Thumbnails, not images.** Menu rows read a 64px PNG rather than making the
+  texture cache decode a full-size screenshot for every visible row.
+- **Images are deduplicated** by SHA-256 — the checksum is the filename — and
+  files orphaned by a crash are swept at startup.
+- `history.json` is written compactly and only after edits settle; snippets stay
+  pretty-printed because you may want to read them.
+
+Disk use is bounded by **Items to keep** and **Largest clipping**. The size cap
+defaults to unlimited, so set it if you copy large images often.
+
 ## Development
 
 ```sh

@@ -4,6 +4,7 @@
  * preferences process can use these stores.
  */
 
+import GdkPixbuf from 'gi://GdkPixbuf';
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
@@ -25,6 +26,24 @@ export const SUPPORTED_IMAGE_TYPES = [...IMAGE_EXTENSIONS.keys()];
 
 export function imageExtension(mimetype) {
     return IMAGE_EXTENSIONS.get(mimetype) ?? null;
+}
+
+/* Menu rows are tiny, so they read a small thumbnail rather than making the
+ * texture cache decode a full-size screenshot for every visible row. */
+const THUMBNAIL_PIXELS = 64;
+
+function writeThumbnail(bytes, path) {
+    try {
+        const stream = Gio.MemoryInputStream.new_from_bytes(bytes);
+        const pixbuf = GdkPixbuf.Pixbuf.new_from_stream_at_scale(
+            stream, THUMBNAIL_PIXELS, THUMBNAIL_PIXELS, true, null);
+        stream.close(null);
+        pixbuf.savev(path, 'png', [], []);
+        return true;
+    } catch (e) {
+        logError(e, 'Clipix: could not build an image thumbnail');
+        return false;
+    }
 }
 
 function ensureDataDir() {
@@ -52,9 +71,9 @@ function readJson(path, fallback) {
     }
 }
 
-function writeJson(path, value) {
+function writeJson(path, value, pretty = false) {
     ensureDataDir();
-    const text = JSON.stringify(value, null, 2);
+    const text = pretty ? JSON.stringify(value, null, 2) : JSON.stringify(value);
     const file = Gio.File.new_for_path(path);
     try {
         file.replace_contents(
@@ -165,6 +184,7 @@ export class HistoryStore extends JsonStore {
             .map(item => this._restore(item))
             .filter(item => item !== null);
         this._trim();
+        this._pruneImages();
     }
 
     save() {
@@ -172,11 +192,42 @@ export class HistoryStore extends JsonStore {
             writeJson(this._path, this._items);
     }
 
+    /* Sweeps image files a crash or a manual edit left behind. */
+    _pruneImages() {
+        let enumerator;
+        try {
+            enumerator = Gio.File.new_for_path(IMAGE_DIR).enumerate_children(
+                'standard::name', Gio.FileQueryInfoFlags.NONE, null);
+        } catch {
+            return;
+        }
+
+        const keep = new Set();
+        for (const item of this._items) {
+            if (item.type !== 'image')
+                continue;
+            keep.add(GLib.path_get_basename(item.path));
+            if (item.thumbPath)
+                keep.add(GLib.path_get_basename(item.thumbPath));
+        }
+
+        let info;
+        while ((info = enumerator.next_file(null)) !== null) {
+            const name = info.get_name();
+            if (!keep.has(name))
+                deleteQuietly(GLib.build_filenamev([IMAGE_DIR, name]));
+        }
+        enumerator.close(null);
+    }
+
     erase() {
         deleteQuietly(this._path);
         for (const item of this._items) {
-            if (item.type === 'image')
-                deleteQuietly(item.path);
+            if (item.type !== 'image')
+                continue;
+            deleteQuietly(item.path);
+            if (item.thumbPath)
+                deleteQuietly(item.thumbPath);
         }
     }
 
@@ -189,11 +240,16 @@ export class HistoryStore extends JsonStore {
             if (!item.path || !item.hash ||
                 !GLib.file_test(item.path, GLib.FileTest.EXISTS))
                 return null;
+            const thumbPath = item.thumbPath &&
+                GLib.file_test(item.thumbPath, GLib.FileTest.EXISTS)
+                ? item.thumbPath
+                : null;
             return {
                 id: item.id ?? newId('h'),
                 type: 'image',
                 hash: item.hash,
                 path: item.path,
+                thumbPath,
                 mimetype: item.mimetype ?? 'image/png',
                 ts: item.ts ?? 0,
             };
@@ -227,6 +283,8 @@ export class HistoryStore extends JsonStore {
             if (this._items.some(item => item.hash === entry.hash))
                 continue;
             deleteQuietly(entry.path);
+            if (entry.thumbPath)
+                deleteQuietly(entry.thumbPath);
         }
     }
 
@@ -284,6 +342,7 @@ export class HistoryStore extends JsonStore {
 
         GLib.mkdir_with_parents(IMAGE_DIR, 0o700);
         const path = GLib.build_filenamev([IMAGE_DIR, `${hash}.${extension}`]);
+        const thumbPath = GLib.build_filenamev([IMAGE_DIR, `${hash}.thumb.png`]);
         if (!GLib.file_test(path, GLib.FileTest.EXISTS)) {
             try {
                 Gio.File.new_for_path(path).replace_contents(
@@ -295,11 +354,15 @@ export class HistoryStore extends JsonStore {
             }
         }
 
+        const hasThumbnail = GLib.file_test(thumbPath, GLib.FileTest.EXISTS) ||
+            writeThumbnail(bytes, thumbPath);
+
         this._items.unshift({
             id: newId('h'),
             type: 'image',
             hash,
             path,
+            thumbPath: hasThumbnail ? thumbPath : null,
             mimetype,
             ts: GLib.get_real_time(),
         });
@@ -365,7 +428,7 @@ export class SnippetStore extends JsonStore {
     }
 
     save() {
-        writeJson(this._path, this._folders);
+        writeJson(this._path, this._folders, true);
     }
 
     static defaultFolders() {

@@ -32,6 +32,9 @@ function readFileBytes(path) {
     }
 }
 
+/* Long enough for the close animation to finish before the rows go. */
+const MENU_RELEASE_DELAY_MS = 500;
+
 const KEYBINDING_MODES = Shell.ActionMode.NORMAL |
                          Shell.ActionMode.OVERVIEW |
                          Shell.ActionMode.POPUP;
@@ -47,16 +50,17 @@ class ClipixIndicator extends PanelMenu.Button {
             gicon: Gio.icon_new_for_string(iconPath),
             style_class: 'system-status-icon',
         }));
-        /* PopupMenu.open() quietly refuses to show an empty menu, so the
-         * contents have to be in place before the first click rather than
-         * being built from the open handler. */
-        this.rebuild();
+        /* The menu is built the moment before it is shown and released once
+         * it is out of sight, so a history nobody is looking at costs no
+         * actors and no rebuilds. */
+        this._stale = true;
+        this._releaseId = 0;
 
-        /* Refresh once the menu is out of the way, never underneath the
-         * pointer. */
         this.menu.connect('open-state-changed', (_menu, isOpen) => {
-            if (!isOpen)
-                this.rebuild();
+            if (isOpen)
+                this._cancelRelease();
+            else
+                this._scheduleRelease();
         });
 
         this._keyPressId = this.menu.actor.connect('key-press-event', (_actor, event) => {
@@ -66,11 +70,58 @@ class ClipixIndicator extends PanelMenu.Button {
         });
     }
 
-    rebuild() {
+    /* Marks the menu out of date without doing the work; the next open pays
+     * for it, and only once however many clippings arrive meanwhile. */
+    invalidate() {
+        this._stale = true;
+    }
+
+    /* PopupMenu.open() quietly refuses to show an empty menu, so the contents
+     * must exist before the click is handed on. */
+    _ensureBuilt() {
+        this._cancelRelease();
+        if (!this._stale)
+            return;
         this._router = fillMenu(this.menu, this._controller, 'all');
+        this._stale = false;
+    }
+
+    _scheduleRelease() {
+        this._cancelRelease();
+        this._releaseId = GLib.timeout_add(GLib.PRIORITY_DEFAULT_IDLE,
+            MENU_RELEASE_DELAY_MS, () => {
+                this._releaseId = 0;
+                if (!this.menu.isOpen) {
+                    this.menu.removeAll();
+                    this._router = null;
+                    this._stale = true;
+                }
+                return GLib.SOURCE_REMOVE;
+            });
+    }
+
+    _cancelRelease() {
+        if (this._releaseId) {
+            GLib.Source.remove(this._releaseId);
+            this._releaseId = 0;
+        }
+    }
+
+    vfunc_event(event) {
+        const type = event.type();
+        if (type === Clutter.EventType.BUTTON_PRESS ||
+            type === Clutter.EventType.TOUCH_BEGIN)
+            this._ensureBuilt();
+        return super.vfunc_event(event);
+    }
+
+    vfunc_key_press_event(event) {
+        this._ensureBuilt();
+        return super.vfunc_key_press_event(event);
     }
 
     destroy() {
+        this._cancelRelease();
         if (this._keyPressId) {
             this.menu.actor.disconnect(this._keyPressId);
             this._keyPressId = 0;
@@ -247,8 +298,7 @@ export default class ClipixExtension extends Extension {
     }
 
     _refreshMenus() {
-        if (this._indicator && !this._indicator.menu.isOpen)
-            this._indicator.rebuild();
+        this._indicator?.invalidate();
         if (this._cursorMenu?.isOpen)
             this._cursorMenu.open(this._cursorMenu.mode);
     }

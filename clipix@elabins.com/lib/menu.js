@@ -6,6 +6,7 @@
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Mtk from 'gi://Mtk';
 import St from 'gi://St';
@@ -22,6 +23,9 @@ const MARKS = [...'1234567890'];
 const DIM_OPACITY = 140;
 
 const THUMBNAIL_SIZE = 22;
+
+/* Long enough for the close animation to finish before the rows go. */
+const RELEASE_DELAY_MS = 500;
 
 /* Collapse newlines and runs of whitespace so every row is one tidy line. */
 function summarise(text, maxLength) {
@@ -156,7 +160,7 @@ function addHistorySection(menu, controller, router) {
             const item = new ClippingItem(
                 showMarks ? `${position}.` : null,
                 isImage ? _('(Image)') : summarise(entry.text, labelLength),
-                isImage ? entry.path : null);
+                isImage ? entry.thumbPath ?? entry.path : null);
             item.connect('activate', () => controller.activateEntry(entry));
             folder.menu.addMenuItem(item);
 
@@ -266,6 +270,14 @@ export class CursorMenu {
                 return Clutter.EVENT_STOP;
             return Clutter.EVENT_PROPAGATE;
         });
+
+        this._releaseId = 0;
+        this.menu.connect('open-state-changed', (_menu, isOpen) => {
+            if (isOpen)
+                this._cancelRelease();
+            else
+                this._scheduleRelease();
+        });
     }
 
     get isOpen() {
@@ -287,6 +299,7 @@ export class CursorMenu {
     }
 
     open(mode) {
+        this._cancelRelease();
         this._mode = mode;
         this._router = fillMenu(this.menu, this._controller, mode);
         this._placeAtPointer();
@@ -295,6 +308,28 @@ export class CursorMenu {
 
     close() {
         this.menu.close(BoxPointer.PopupAnimation.NONE);
+    }
+
+    /* The menu is rebuilt on every open, so holding its rows while it is
+     * closed costs memory for nothing. */
+    _scheduleRelease() {
+        this._cancelRelease();
+        this._releaseId = GLib.timeout_add(GLib.PRIORITY_DEFAULT_IDLE,
+            RELEASE_DELAY_MS, () => {
+                this._releaseId = 0;
+                if (!this.menu.isOpen) {
+                    this.menu.removeAll();
+                    this._router = new MarkRouter();
+                }
+                return GLib.SOURCE_REMOVE;
+            });
+    }
+
+    _cancelRelease() {
+        if (this._releaseId) {
+            GLib.Source.remove(this._releaseId);
+            this._releaseId = 0;
+        }
     }
 
     /* Keep the box pointer inside the monitor the cursor is on. */
@@ -310,6 +345,7 @@ export class CursorMenu {
     }
 
     destroy() {
+        this._cancelRelease();
         if (this._keyPressId) {
             this.menu.actor.disconnect(this._keyPressId);
             this._keyPressId = 0;
