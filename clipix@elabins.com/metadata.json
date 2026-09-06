@@ -1,0 +1,10 @@
+{
+  "uuid": "clipix@elabins.com",
+  "name": "Clipix",
+  "description": "Clipboard history and snippets for GNOME Shell, modelled on Clipy for macOS. Press a hotkey to get your clipboard history right at the mouse cursor, pick an item with a number key, and it is pasted into the focused app.",
+  "shell-version": ["48", "49"],
+  "settings-schema": "org.gnome.shell.extensions.clipix",
+  "gettext-domain": "clipix",
+  "url": "https://github.com/elabins/clipix",
+  "version": 1
+}

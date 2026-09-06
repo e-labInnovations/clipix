@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist gettext-domain="clipix">
+  <schema id="org.gnome.shell.extensions.clipix"
+          path="/org/gnome/shell/extensions/clipix/">
+
+    <key name="history-size" type="i">
+      <default>30</default>
+      <range min="1" max="500"/>
+      <summary>Number of history items to keep</summary>
+    </key>
+
+    <key name="max-item-size" type="i">
+      <default>0</default>
+      <range min="0" max="10485760"/>
+      <summary>Largest clipping to store, in bytes (0 = unlimited)</summary>
+    </key>
+
+    <key name="label-length" type="i">
+      <default>48</default>
+      <range min="10" max="200"/>
+      <summary>Characters of each clipping shown in the menu</summary>
+    </key>
+
+    <key name="persist-history" type="b">
+      <default>true</default>
+      <summary>Keep history across logout and reboot</summary>
+    </key>
+
+    <key name="paste-on-select" type="b">
+      <default>true</default>
+      <summary>Paste into the focused window after picking an item</summary>
+    </key>
+
+    <key name="show-marks" type="b">
+      <default>true</default>
+      <summary>Show 1-9, 0, a-z shortcut marks next to menu items</summary>
+    </key>
+
+    <key name="show-indicator" type="b">
+      <default>true</default>
+      <summary>Show the Clipix icon in the top panel</summary>
+    </key>
+
+    <key name="confirm-clear" type="b">
+      <default>true</default>
+      <summary>Ask before clearing the history</summary>
+    </key>
+
+    <key name="toggle-history" type="as">
+      <default><![CDATA[['<Super><Shift>v']]]></default>
+      <summary>Open the clipboard history at the cursor</summary>
+    </key>
+
+    <key name="toggle-snippets" type="as">
+      <default><![CDATA[['<Super><Shift>b']]]></default>
+      <summary>Open the snippets menu at the cursor</summary>
+    </key>
+
+    <key name="clear-history-shortcut" type="as">
+      <default><![CDATA[[]]]></default>
+      <summary>Clear the clipboard history</summary>
+    </key>
+
+  </schema>
+</schemalist>

@@ -1,0 +1,4 @@
+*.shell-extension.zip
+schemas/gschemas.compiled
+clipix@elabins.com/schemas/gschemas.compiled
+.DS_Store

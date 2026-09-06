@@ -1,0 +1,32 @@
+.clipix-history-scroll {
+    max-height: 26em;
+}
+
+.clipix-scroll-holder {
+    padding: 0;
+}
+
+.clipix-mark {
+    min-width: 1.4em;
+    margin-right: 0.6em;
+    font-family: monospace;
+    text-align: right;
+}
+
+.clipix-notice {
+    font-style: italic;
+}
+
+.clipix-confirm-content {
+    spacing: 12px;
+    margin-bottom: 12px;
+}
+
+.clipix-confirm-title {
+    font-weight: bold;
+    font-size: 1.1em;
+}
+
+.clipix-confirm-body {
+    max-width: 28em;
+}
