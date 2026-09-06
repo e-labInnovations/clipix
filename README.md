@@ -17,11 +17,9 @@ macOS clipboard manager. Everything you copy lands in a history. A hotkey drops
 that history **at the mouse cursor**, a number key picks an entry, and it is
 pasted straight into the window you were working in.
 
-```
-History              Snippet
-  1 - 10   >           Basic     >
-  11 - 20  >           Commands  >
-```
+<p align="center">
+  <img src="docs/screenshots/history-folder.jpg" alt="The Clipix menu with a history folder open, showing numbered clippings and image thumbnails" width="360">
+</p>
 
 ## Features
 
@@ -33,6 +31,10 @@ History              Snippet
 - **Keyboard first** — `1`–`9` and `0` pick an entry inside the open folder
 - **Paste on select** — a synthetic `Ctrl+V` that works on Wayland *and* X11
 - **Panel icon** — the same menu, one click away
+
+<p align="center">
+  <img src="docs/screenshots/panel-menu.jpg" alt="The Clipix panel menu: history folders, snippet folders, and the actions beneath" width="230">
+</p>
 
 ## Install
 
@@ -69,6 +71,12 @@ scripts/deploy.sh user@host
 
 Both shortcuts are rebindable under **Preferences → Shortcuts**.
 
+<p align="center">
+  <img src="docs/screenshots/cursor-menu.jpg" alt="The Clipix menu opened at the mouse pointer, on top of a code editor" width="420">
+  <br>
+  <em>The menu opens where the pointer is, not up in the panel.</em>
+</p>
+
 ## Settings
 
 | Setting | Meaning |
@@ -83,6 +91,10 @@ Both shortcuts are rebindable under **Preferences → Shortcuts**.
 | Paste on select | Send `Ctrl+V` after picking an entry |
 | Show panel icon | Put the Clipix icon in the top bar |
 | Confirm before clearing | Ask before emptying the history |
+
+<p align="center">
+  <img src="docs/screenshots/preferences.jpg" alt="The Clipix preferences window, General page" width="560">
+</p>
 
 History and snippets live in `~/.local/share/clipix/` as plain JSON; copied
 images are written to `~/.local/share/clipix/images/`, named by content hash so

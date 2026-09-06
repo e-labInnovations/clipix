@@ -272,7 +272,7 @@ export default class ClipixPreferences extends ExtensionPreferences {
 
         const marks = new Adw.SwitchRow({
             title: _('Show shortcut marks'),
-            subtitle: _('Number and letter keys that pick an item straight away'),
+            subtitle: _('Number keys that pick an item inside an open folder'),
         });
         settings.bind('show-marks', marks, 'active', 0);
         menu.add(marks);
