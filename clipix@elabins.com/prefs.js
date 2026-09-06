@@ -183,9 +183,14 @@ export default class ClipixPreferences extends ExtensionPreferences {
         /* The window can close before the debounced save has run. */
         window.connect('close-request', () => snippets.flush());
 
+        const snippetsPage = this._snippetsPage(snippets, window);
         window.add(this._generalPage(settings));
         window.add(this._shortcutsPage(settings));
-        window.add(this._snippetsPage(snippets, window));
+        window.add(snippetsPage);
+
+        if (settings.get_string('prefs-initial-page') === 'snippets')
+            window.visible_page = snippetsPage;
+        settings.set_string('prefs-initial-page', '');
     }
 
     _generalPage(settings) {
@@ -204,6 +209,14 @@ export default class ClipixPreferences extends ExtensionPreferences {
         });
         settings.bind('history-size', size, 'value', 0);
         history.add(size);
+
+        const groupSize = new Adw.SpinRow({
+            title: _('Items per folder'),
+            subtitle: _('The menu bundles the history into folders this big'),
+            adjustment: new Gtk.Adjustment({lower: 1, upper: 50, step_increment: 1}),
+        });
+        settings.bind('group-size', groupSize, 'value', 0);
+        history.add(groupSize);
 
         const maxSize = new Adw.SpinRow({
             title: _('Largest clipping (KB)'),

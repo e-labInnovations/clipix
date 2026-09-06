@@ -1,4 +1,8 @@
-/* Menu construction shared by the panel indicator and the cursor popup. */
+/* Menu construction shared by the panel indicator and the cursor popup.
+ *
+ * The shape follows Clipy: a "History" section whose entries are bundled into
+ * folders of ten, a "Snippet" section of folders, and the actions underneath.
+ */
 
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
@@ -11,10 +15,10 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 
-/* Clipy labels its entries 1-9 then 0 then the alphabet. */
-const MARKS = [...'1234567890abcdefghijklmnopqrstuvwxyz'];
+/* Keys that pick an entry once a folder is open: 1-9 then 0 for the tenth. */
+const MARKS = [...'1234567890'];
 
-const MARK_OPACITY = 140;
+const DIM_OPACITY = 140;
 
 /* Collapse newlines and runs of whitespace so every row is one tidy line. */
 export function summarise(text, maxLength) {
@@ -24,11 +28,8 @@ export function summarise(text, maxLength) {
     return `${flattened.slice(0, maxLength - 1)}…`;
 }
 
+const ClippingItem = GObject.registerClass(
 class ClippingItem extends PopupMenu.PopupBaseMenuItem {
-    static {
-        GObject.registerClass(this);
-    }
-
     constructor(mark, label) {
         super();
 
@@ -38,7 +39,7 @@ class ClippingItem extends PopupMenu.PopupBaseMenuItem {
                 style_class: 'clipix-mark',
                 y_align: Clutter.ActorAlign.CENTER,
             });
-            markLabel.opacity = MARK_OPACITY;
+            markLabel.opacity = DIM_OPACITY;
             this.add_child(markLabel);
         }
 
@@ -50,134 +51,176 @@ class ClippingItem extends PopupMenu.PopupBaseMenuItem {
         this.add_child(this.label);
         this.label_actor = this.label;
     }
-}
+});
 
-/* A scrolling container so a long history does not run off the screen. */
-function makeScrollSection(styleClass) {
-    const section = new PopupMenu.PopupMenuSection();
-    const scroll = new St.ScrollView({
-        style_class: styleClass,
-        hscrollbar_policy: St.PolicyType.NEVER,
-        vscrollbar_policy: St.PolicyType.AUTOMATIC,
-        overlay_scrollbars: true,
-        x_expand: true,
-    });
-    scroll.set_child(section.actor);
-
-    const holder = new PopupMenu.PopupBaseMenuItem({
-        reactive: false,
-        can_focus: false,
-        style_class: 'clipix-scroll-holder',
-    });
-    holder.add_child(scroll);
-    return {section, holder};
-}
-
-/* Builds the whole menu for a mode and returns the mark -> item map so that
- * typing a mark can activate the matching row. */
-export function fillMenu(menu, controller, mode) {
-    menu.removeAll();
-
-    const marks = new Map();
-    const settings = controller.settings;
-    const showMarks = settings.get_boolean('show-marks');
-    const labelLength = settings.get_int('label-length');
-    let markIndex = 0;
-
-    const nextMark = () => {
-        if (!showMarks || markIndex >= MARKS.length)
-            return null;
-        const mark = MARKS[markIndex];
-        markIndex += 1;
-        return mark;
-    };
-
-    const addEntry = (parentSection, label, onActivate) => {
-        const mark = nextMark();
-        const item = new ClippingItem(mark, label);
-        item.connect('activate', () => onActivate());
-        parentSection.addMenuItem(item);
-        if (mark !== null)
-            marks.set(mark, item);
-        return item;
-    };
-
-    const addNotice = (parentSection, text) => {
-        const item = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false});
-        const label = new St.Label({text, style_class: 'clipix-notice'});
-        label.opacity = MARK_OPACITY;
-        item.add_child(label);
-        parentSection.addMenuItem(item);
-    };
-
-    if (mode !== 'snippets') {
-        const history = controller.history.items;
-        if (history.length === 0) {
-            addNotice(menu, _('History is empty'));
-        } else {
-            const {section, holder} = makeScrollSection('clipix-history-scroll');
-            menu.addMenuItem(holder);
-            for (const entry of history) {
-                addEntry(section, summarise(entry.text, labelLength),
-                    () => controller.activateText(entry.text));
-            }
-        }
+/* Number keys act on whichever folder is open, so the router follows the
+ * submenus rather than the menu as a whole. */
+class MarkRouter {
+    constructor() {
+        this._active = null;
     }
 
-    if (mode !== 'history') {
-        const folders = controller.snippets.enabledFolders
-            .filter(folder => folder.snippets.length > 0);
+    register(submenuItem, marks) {
+        submenuItem.menu.connect('open-state-changed', (_menu, isOpen) => {
+            if (isOpen)
+                this._active = marks;
+            else if (this._active === marks)
+                this._active = null;
+        });
+    }
 
-        if (mode === 'snippets' && folders.length === 0)
-            addNotice(menu, _('No snippets yet'));
+    /* Returns whether the key was consumed. */
+    handleKey(event) {
+        if (!this._active)
+            return false;
 
-        if (folders.length > 0) {
-            if (mode !== 'snippets')
-                menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        const unicode = Clutter.keyval_to_unicode(event.get_key_symbol());
+        if (!unicode)
+            return false;
 
-            for (const folder of folders) {
-                const submenu = new PopupMenu.PopupSubMenuMenuItem(folder.name);
-                menu.addMenuItem(submenu);
-                for (const snippet of folder.snippets) {
-                    const label = snippet.name?.trim()
-                        ? snippet.name
-                        : summarise(snippet.text, labelLength);
-                    addEntry(submenu.menu, label,
-                        () => controller.activateText(snippet.text));
-                }
-            }
+        const item = this._active.get(String.fromCharCode(unicode));
+        if (!item)
+            return false;
+
+        item.activate(event);
+        return true;
+    }
+}
+
+function addHeader(menu, text) {
+    const item = new PopupMenu.PopupBaseMenuItem({
+        reactive: false,
+        can_focus: false,
+        style_class: 'clipix-header',
+    });
+    const label = new St.Label({text});
+    label.opacity = DIM_OPACITY;
+    item.add_child(label);
+    menu.addMenuItem(item);
+}
+
+function addNotice(menu, text) {
+    const item = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false});
+    const label = new St.Label({text, style_class: 'clipix-notice'});
+    label.opacity = DIM_OPACITY;
+    item.add_child(label);
+    menu.addMenuItem(item);
+}
+
+function addFolder(menu, title) {
+    const folder = new PopupMenu.PopupSubMenuMenuItem(title, true);
+    folder.icon.icon_name = 'folder-symbolic';
+    menu.addMenuItem(folder);
+    return folder;
+}
+
+/* Splits the history into folders of `groupSize`, numbered the way Clipy
+ * numbers them: 1 - 10, 11 - 20, and so on. */
+function addHistorySection(menu, controller, router) {
+    const settings = controller.settings;
+    const groupSize = Math.max(1, settings.get_int('group-size'));
+    const labelLength = settings.get_int('label-length');
+    const showMarks = settings.get_boolean('show-marks');
+    const items = controller.history.items;
+
+    addHeader(menu, _('History'));
+
+    if (items.length === 0) {
+        addNotice(menu, _('Nothing copied yet'));
+        return;
+    }
+
+    for (let start = 0; start < items.length; start += groupSize) {
+        const group = items.slice(start, start + groupSize);
+        const folder = addFolder(menu, `${start + 1} - ${start + group.length}`);
+        const marks = new Map();
+
+        group.forEach((entry, offset) => {
+            const position = start + offset + 1;
+            const item = new ClippingItem(
+                showMarks ? `${position}.` : null,
+                summarise(entry.text, labelLength));
+            item.connect('activate', () => controller.activateText(entry.text));
+            folder.menu.addMenuItem(item);
+
+            if (offset < MARKS.length)
+                marks.set(MARKS[offset], item);
+        });
+
+        router.register(folder, marks);
+    }
+}
+
+function addSnippetSection(menu, controller, router) {
+    const labelLength = controller.settings.get_int('label-length');
+    const showMarks = controller.settings.get_boolean('show-marks');
+    const folders = controller.snippets.enabledFolders;
+
+    addHeader(menu, _('Snippet'));
+
+    if (folders.length === 0) {
+        addNotice(menu, _('No snippets yet'));
+        return;
+    }
+
+    for (const folder of folders) {
+        const submenu = addFolder(menu, folder.name);
+        const marks = new Map();
+
+        if (folder.snippets.length === 0) {
+            addNotice(submenu.menu, _('Empty'));
+            continue;
         }
+
+        folder.snippets.forEach((snippet, offset) => {
+            const label = snippet.name?.trim()
+                ? snippet.name
+                : summarise(snippet.text, labelLength);
+            const item = new ClippingItem(
+                showMarks ? `${offset + 1}.` : null, label);
+            item.connect('activate', () => controller.activateText(snippet.text));
+            submenu.menu.addMenuItem(item);
+
+            if (offset < MARKS.length)
+                marks.set(MARKS[offset], item);
+        });
+
+        router.register(submenu, marks);
+    }
+}
+
+/* Builds the whole menu for a mode and returns the router that turns number
+ * keys into activations. */
+export function fillMenu(menu, controller, mode) {
+    menu.removeAll();
+    const router = new MarkRouter();
+
+    if (mode !== 'snippets')
+        addHistorySection(menu, controller, router);
+
+    if (mode !== 'history') {
+        if (mode !== 'snippets')
+            menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        addSnippetSection(menu, controller, router);
     }
 
     menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
     if (mode !== 'snippets') {
-        const clearItem = new PopupMenu.PopupMenuItem(_('Clear History'));
-        clearItem.connect('activate', () => controller.clearHistory());
-        menu.addMenuItem(clearItem);
+        const clear = new PopupMenu.PopupMenuItem(_('Clear History'));
+        clear.connect('activate', () => controller.clearHistory());
+        menu.addMenuItem(clear);
     }
 
-    const prefsItem = new PopupMenu.PopupMenuItem(_('Preferences'));
-    prefsItem.connect('activate', () => controller.openPreferences());
-    menu.addMenuItem(prefsItem);
+    const editSnippets = new PopupMenu.PopupMenuItem(_('Edit Snippets…'));
+    editSnippets.connect('activate', () => controller.editSnippets());
+    menu.addMenuItem(editSnippets);
 
-    return marks;
-}
+    const prefs = new PopupMenu.PopupMenuItem(_('Preferences…'));
+    prefs.connect('activate', () => controller.openPreferences());
+    menu.addMenuItem(prefs);
 
-/* Activates the row whose mark matches a typed character. Returns whether the
- * key was consumed. */
-export function activateMark(marks, event) {
-    const unicode = Clutter.keyval_to_unicode(event.get_key_symbol());
-    if (!unicode)
-        return false;
-
-    const character = String.fromCharCode(unicode).toLowerCase();
-    const item = marks.get(character);
-    if (!item)
-        return false;
-
-    item.activate(event);
-    return true;
+    return router;
 }
 
 /* ------------------------------------------------------------------ */
@@ -187,7 +230,7 @@ export function activateMark(marks, event) {
 export class CursorMenu {
     constructor(controller) {
         this._controller = controller;
-        this._marks = new Map();
+        this._router = new MarkRouter();
         this._mode = 'history';
 
         this._anchor = new St.Widget({width: 0, height: 0, opacity: 0, reactive: false});
@@ -202,7 +245,7 @@ export class CursorMenu {
         this._manager.addMenu(this.menu);
 
         this._keyPressId = this.menu.actor.connect('key-press-event', (_actor, event) => {
-            if (activateMark(this._marks, event))
+            if (this._router.handleKey(event))
                 return Clutter.EVENT_STOP;
             return Clutter.EVENT_PROPAGATE;
         });
@@ -228,7 +271,7 @@ export class CursorMenu {
 
     open(mode) {
         this._mode = mode;
-        this._marks = fillMenu(this.menu, this._controller, mode);
+        this._router = fillMenu(this.menu, this._controller, mode);
         this._placeAtPointer();
         this.menu.open(BoxPointer.PopupAnimation.NONE);
     }
@@ -260,7 +303,7 @@ export class CursorMenu {
         this.menu = null;
         this._anchor.destroy();
         this._anchor = null;
-        this._marks.clear();
+        this._router = null;
         this._controller = null;
     }
 }

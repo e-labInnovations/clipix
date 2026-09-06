@@ -18,7 +18,7 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 
 import {ConfirmDialog} from './lib/confirm.js';
 import {ClipboardMonitor} from './lib/monitor.js';
-import {CursorMenu, activateMark, fillMenu} from './lib/menu.js';
+import {CursorMenu, fillMenu} from './lib/menu.js';
 import {HistoryStore, SnippetStore} from './lib/store.js';
 import {cancelPendingPaste, pasteToFocused} from './lib/paste.js';
 
@@ -31,7 +31,7 @@ class ClipixIndicator extends PanelMenu.Button {
     constructor(controller) {
         super(0.5, 'Clipix');
         this._controller = controller;
-        this._marks = new Map();
+        this._router = null;
 
         this.add_child(new St.Icon({
             icon_name: 'edit-paste-symbolic',
@@ -40,11 +40,11 @@ class ClipixIndicator extends PanelMenu.Button {
 
         this.menu.connect('open-state-changed', (_menu, isOpen) => {
             if (isOpen)
-                this._marks = fillMenu(this.menu, this._controller, 'all');
+                this._router = fillMenu(this.menu, this._controller, 'all');
         });
 
         this._keyPressId = this.menu.actor.connect('key-press-event', (_actor, event) => {
-            if (activateMark(this._marks, event))
+            if (this._router?.handleKey(event))
                 return Clutter.EVENT_STOP;
             return Clutter.EVENT_PROPAGATE;
         });
@@ -143,6 +143,18 @@ export default class ClipixExtension extends Extension {
 
         if (this._settings.get_boolean('paste-on-select'))
             pasteToFocused();
+    }
+
+    editSnippets() {
+        this._cursorMenu?.close();
+        this._indicator?.menu.close();
+        this._settings.set_string('prefs-initial-page', 'snippets');
+        super.openPreferences();
+    }
+
+    openPreferences() {
+        this._settings.set_string('prefs-initial-page', '');
+        super.openPreferences();
     }
 
     clearHistory() {

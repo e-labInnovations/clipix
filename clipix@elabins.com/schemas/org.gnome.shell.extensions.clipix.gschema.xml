@@ -9,6 +9,17 @@
       <summary>Number of history items to keep</summary>
     </key>
 
+    <key name="group-size" type="i">
+      <default>10</default>
+      <range min="1" max="50"/>
+      <summary>History entries per folder in the menu</summary>
+    </key>
+
+    <key name="prefs-initial-page" type="s">
+      <default>''</default>
+      <summary>Page the preferences window should open on</summary>
+    </key>
+
     <key name="max-item-size" type="i">
       <default>0</default>
       <range min="0" max="10485760"/>

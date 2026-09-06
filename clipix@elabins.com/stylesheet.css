@@ -6,6 +6,12 @@
     padding: 0;
 }
 
+.clipix-header {
+    padding-top: 8px;
+    padding-bottom: 2px;
+    font-size: 0.9em;
+}
+
 .clipix-mark {
     min-width: 1.4em;
     margin-right: 0.6em;
