@@ -23,13 +23,19 @@ import {CursorMenu, LazyPopupMenu, fillMenu} from './lib/menu.js';
 import {HistoryStore, SnippetStore} from './lib/store.js';
 import {cancelPendingPaste, pasteToFocused} from './lib/paste.js';
 
+/* Reading a stored image must not block the compositor, so the bytes arrive
+ * on a callback and the paste follows them. */
 function readFileBytes(path) {
-    try {
-        const [ok, contents] = GLib.file_get_contents(path);
-        return ok ? new GLib.Bytes(contents) : null;
-    } catch {
-        return null;
-    }
+    return new Promise(resolve => {
+        Gio.File.new_for_path(path).load_bytes_async(null, (file, result) => {
+            try {
+                const [bytes] = file.load_bytes_finish(result);
+                resolve(bytes?.get_size() ? bytes : null);
+            } catch {
+                resolve(null);
+            }
+        });
+    });
 }
 
 /* Long enough for the close animation to finish before the rows go. */
@@ -62,7 +68,7 @@ class ClipixIndicator extends PanelMenu.Button {
         this._stale = true;
         this._releaseId = 0;
 
-        this.menu.connect('open-state-changed', (_menu, isOpen) => {
+        this._openStateId = this.menu.connect('open-state-changed', (_menu, isOpen) => {
             if (isOpen)
                 this._cancelRelease();
             else
@@ -115,6 +121,10 @@ class ClipixIndicator extends PanelMenu.Button {
 
     destroy() {
         this._cancelRelease();
+        if (this._openStateId) {
+            this.menu.disconnect(this._openStateId);
+            this._openStateId = 0;
+        }
         if (this._keyPressId) {
             this.menu.actor.disconnect(this._keyPressId);
             this._keyPressId = 0;
@@ -132,12 +142,16 @@ export default class ClipixExtension extends Extension {
             persist: this._settings.get_boolean('persist-history'),
             limit: this._settings.get_int('history-size'),
         });
-        this.history.load();
-        this.history.connect(() => this._refreshMenus());
+        /* Both stores read from disk asynchronously, so the listeners go on
+         * first and the menus refresh once the contents land. */
+        this._historyChangedId = this.history.connect(() => this._refreshMenus());
+        this.history.load().catch(
+            e => logError(e, 'Clipix: could not load the history'));
 
         this.snippets = new SnippetStore();
-        this.snippets.load();
         this.snippets.watch(() => this._refreshMenus());
+        this.snippets.load().catch(
+            e => logError(e, 'Clipix: could not load the snippets'));
 
         this._cursorMenu = new CursorMenu(this);
 
@@ -174,6 +188,11 @@ export default class ClipixExtension extends Extension {
         for (const id of this._settingsIds ?? [])
             this._settings.disconnect(id);
         this._settingsIds = null;
+
+        if (this._historyChangedId) {
+            this.history?.disconnect(this._historyChangedId);
+            this._historyChangedId = null;
+        }
 
         this._monitor?.destroy();
         this._monitor = null;
@@ -221,16 +240,21 @@ export default class ClipixExtension extends Extension {
         this._cursorMenu?.close();
         this._indicator?.menu.close();
 
-        const bytes = readFileBytes(entry.path);
-        if (!bytes) {
-            /* The file went missing underneath us; drop the dead row. */
-            this.history.clearMissing();
-            return;
-        }
+        readFileBytes(entry.path).then(bytes => {
+            /* disable() may have run while the read was in flight. */
+            if (!this._monitor)
+                return;
 
-        this._monitor.setImage(bytes, entry.mimetype);
-        this.history.addImage(bytes, entry.mimetype);
-        this._pasteIfWanted();
+            if (!bytes) {
+                /* The file went missing underneath us; drop the dead row. */
+                this.history.clearMissing();
+                return;
+            }
+
+            this._monitor.setImage(bytes, entry.mimetype);
+            this.history.addImage(bytes, entry.mimetype);
+            this._pasteIfWanted();
+        }).catch(e => logError(e, 'Clipix: could not read a stored image'));
     }
 
     _pasteIfWanted() {

@@ -85,13 +85,28 @@ function deleteQuietly(path) {
     }
 }
 
-function readJson(path, fallback) {
+/* Gio's async read as a promise. The prototype is deliberately left alone —
+ * Gio._promisify patches it for the whole process, which is shared with
+ * every other extension. */
+function readFileAsync(path) {
+    return new Promise(resolve => {
+        Gio.File.new_for_path(path).load_contents_async(null, (file, result) => {
+            try {
+                const [ok, bytes] = file.load_contents_finish(result);
+                resolve(ok ? bytes : null);
+            } catch {
+                resolve(null);
+            }
+        });
+    });
+}
+
+async function readJson(path, fallback) {
+    const bytes = await readFileAsync(path);
+    if (bytes === null)
+        return fallback;
     try {
-        const [ok, bytes] = GLib.file_get_contents(path);
-        if (!ok)
-            return fallback;
-        const text = new TextDecoder().decode(bytes);
-        const value = JSON.parse(text);
+        const value = JSON.parse(new TextDecoder().decode(bytes));
         return value ?? fallback;
     } catch {
         return fallback;
@@ -181,6 +196,7 @@ export class HistoryStore extends JsonStore {
         this._items = [];
         this._persist = persist;
         this._limit = limit;
+        this._repairId = 0;
     }
 
     get items() {
@@ -201,17 +217,63 @@ export class HistoryStore extends JsonStore {
             this.erase();
     }
 
-    load() {
+    async load() {
         if (!this._persist) {
             this._items = [];
             return;
         }
-        const raw = readJson(this._path, []);
+        const raw = await readJson(this._path, []);
         this._items = (Array.isArray(raw) ? raw : [])
             .map(item => this._restore(item))
             .filter(item => item !== null);
         this._trim();
-        this._pruneImages();
+        this._emit();
+        this._scheduleRepair();
+    }
+
+    /* Sweeping the image directory and decoding thumbnails are both far too
+     * slow to do while the shell is starting, so they wait for an idle
+     * moment and take one entry at a time. The menu is told once the
+     * thumbnails are in. */
+    _scheduleRepair() {
+        if (this._repairId) {
+            GLib.Source.remove(this._repairId);
+            this._repairId = 0;
+        }
+
+        const missing = this._items.filter(
+            item => item.type === 'image' && item.thumbPath === null);
+        let pruned = false;
+        let index = 0;
+
+        this._repairId = GLib.idle_add(GLib.PRIORITY_LOW, () => {
+            if (!pruned) {
+                this._pruneImages();
+                pruned = true;
+                return GLib.SOURCE_CONTINUE;
+            }
+
+            if (index < missing.length) {
+                const entry = missing[index++];
+                const thumb = thumbnailPath(entry.hash);
+                if (ensureThumbnail(entry.path, thumb))
+                    entry.thumbPath = thumb;
+                return GLib.SOURCE_CONTINUE;
+            }
+
+            this._repairId = 0;
+            if (missing.length > 0)
+                this._emit();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    destroy() {
+        if (this._repairId) {
+            GLib.Source.remove(this._repairId);
+            this._repairId = 0;
+        }
+        super.destroy();
     }
 
     save() {
@@ -267,8 +329,10 @@ export class HistoryStore extends JsonStore {
             if (!item.path || !item.hash ||
                 !GLib.file_test(item.path, GLib.FileTest.EXISTS))
                 return null;
+            /* A missing thumbnail is rebuilt later, off the enable path. */
             const thumb = thumbnailPath(item.hash);
-            const thumbPath = ensureThumbnail(item.path, thumb) ? thumb : null;
+            const thumbPath = GLib.file_test(thumb, GLib.FileTest.EXISTS)
+                ? thumb : null;
             return {
                 id: item.id ?? newId('h'),
                 type: 'image',
@@ -433,8 +497,8 @@ export class SnippetStore extends JsonStore {
         return this._folders.filter(folder => folder.enabled !== false);
     }
 
-    load() {
-        const raw = readJson(this._path, null);
+    async load() {
+        const raw = await readJson(this._path, null);
         if (raw === null) {
             this._folders = SnippetStore.defaultFolders();
             this.save();
@@ -463,8 +527,8 @@ export class SnippetStore extends JsonStore {
             enabled: true,
             snippets: [{
                 id: newId('s'),
-                name: 'Email',
-                text: 'mohammed.ashad@thoughtspot.com',
+                name: 'Example',
+                text: 'Add your own snippets in Clipix preferences.',
             }],
         }];
     }
@@ -537,8 +601,9 @@ export class SnippetStore extends JsonStore {
             if (event !== Gio.FileMonitorEvent.CHANGES_DONE_HINT &&
                 event !== Gio.FileMonitorEvent.CREATED)
                 return;
-            this.load();
-            onChanged?.(this);
+            this.load()
+                .then(() => onChanged?.(this))
+                .catch(e => logError(e, 'Clipix: could not reload the snippets'));
         });
     }
 

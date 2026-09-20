@@ -290,7 +290,7 @@ export class CursorMenu {
         });
 
         this._releaseId = 0;
-        this.menu.connect('open-state-changed', (_menu, isOpen) => {
+        this._openStateId = this.menu.connect('open-state-changed', (_menu, isOpen) => {
             if (isOpen)
                 this._cancelRelease();
             else
@@ -364,6 +364,10 @@ export class CursorMenu {
 
     destroy() {
         this._cancelRelease();
+        if (this._openStateId) {
+            this.menu.disconnect(this._openStateId);
+            this._openStateId = 0;
+        }
         if (this._keyPressId) {
             this.menu.actor.disconnect(this._keyPressId);
             this._keyPressId = 0;

@@ -195,7 +195,6 @@ export default class ClipixPreferences extends ExtensionPreferences {
         const settings = this.getSettings();
 
         const snippets = new SnippetStore();
-        snippets.load();
         /* The window can close before the debounced save has run. */
         window.connect('close-request', () => snippets.flush());
 
@@ -354,7 +353,12 @@ export default class ClipixPreferences extends ExtensionPreferences {
             });
         });
 
-        rebuild();
+        /* The page is handed back empty and fills itself once the snippets
+         * have been read, so the window opens without waiting on the disk. */
+        snippets.load()
+            .then(rebuild)
+            .catch(e => logError(e, 'Clipix: could not load the snippets'));
+
         return page;
     }
 

@@ -3,6 +3,12 @@
  * GNOME Shell runs inside the compositor, so it owns the selection and can be
  * notified of changes instead of polling. A polling fallback is kept for the
  * rare case where the selection object is unavailable.
+ *
+ * Reading the clipboard is the whole point of a clipboard manager, so this is
+ * the one place that touches St.Clipboard. What it reads goes to the history
+ * in ~/.local/share/clipix and nowhere else: nothing is sent over the
+ * network, and the extension opens no sockets. The CLIPBOARD selection only —
+ * PRIMARY, the middle-click selection, is left alone.
  */
 
 import GLib from 'gi://GLib';
