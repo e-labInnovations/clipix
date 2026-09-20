@@ -4,7 +4,7 @@
 
 **Clipboard history and snippets for GNOME Shell.**
 
-[![GNOME Shell](https://img.shields.io/badge/GNOME%20Shell-48%20%7C%2049-4a86cf)](https://release.gnome.org/)
+[![GNOME Shell](https://img.shields.io/badge/GNOME%20Shell-48%20%7C%2049%20%7C%2050-4a86cf)](https://release.gnome.org/)
 [![Session](https://img.shields.io/badge/session-Wayland%20%7C%20X11-4a86cf)](https://wayland.freedesktop.org/)
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-4a86cf)](LICENSE)
 
@@ -38,7 +38,7 @@ pasted straight into the window you were working in.
 
 ## Install
 
-Requires GNOME Shell 48 or 49.
+Requires GNOME Shell 48, 49, or 50.
 
 ```sh
 git clone https://github.com/e-labInnovations/clipix.git

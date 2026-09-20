@@ -244,6 +244,24 @@ export function fillMenu(menu, controller, mode) {
     return router;
 }
 
+/* GNOME 50 opens a panel button's menu from a Clutter gesture rather than
+ * from the button's event vfuncs, so overriding those no longer gives a
+ * lazily built menu its chance to fill. open() is the one funnel every route
+ * — gesture, keyboard, toggle() — passes through, and it is also where an
+ * empty menu is refused, so the rows have to exist by the time it runs. */
+export class LazyPopupMenu extends PopupMenu.PopupMenu {
+    constructor(sourceActor, arrowAlignment, arrowSide, onBeforeOpen) {
+        super(sourceActor, arrowAlignment, arrowSide);
+        this._onBeforeOpen = onBeforeOpen;
+    }
+
+    open(animate) {
+        if (!this.isOpen)
+            this._onBeforeOpen();
+        super.open(animate);
+    }
+}
+
 /* ------------------------------------------------------------------ */
 
 /* A menu anchored to the mouse pointer rather than to a panel button, which

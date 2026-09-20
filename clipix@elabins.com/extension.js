@@ -19,7 +19,7 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 
 import {ConfirmDialog} from './lib/confirm.js';
 import {ClipboardMonitor} from './lib/monitor.js';
-import {CursorMenu, fillMenu} from './lib/menu.js';
+import {CursorMenu, LazyPopupMenu, fillMenu} from './lib/menu.js';
 import {HistoryStore, SnippetStore} from './lib/store.js';
 import {cancelPendingPaste, pasteToFocused} from './lib/paste.js';
 
@@ -45,6 +45,12 @@ class ClipixIndicator extends PanelMenu.Button {
         super(0.5, 'Clipix');
         this._controller = controller;
         this._router = null;
+
+        /* Replaces the button's own menu with one that fills itself on the
+         * way open; from GNOME 50 the button opens it from a gesture, so
+         * there is no event vfunc left to build it from. */
+        this.setMenu(new LazyPopupMenu(this, 0.5, St.Side.TOP,
+            () => this._ensureBuilt()));
 
         this.add_child(new St.Icon({
             gicon: Gio.icon_new_for_string(iconPath),
@@ -77,7 +83,7 @@ class ClipixIndicator extends PanelMenu.Button {
     }
 
     /* PopupMenu.open() quietly refuses to show an empty menu, so the contents
-     * must exist before the click is handed on. */
+     * must exist before it runs. */
     _ensureBuilt() {
         this._cancelRelease();
         if (!this._stale)
@@ -105,19 +111,6 @@ class ClipixIndicator extends PanelMenu.Button {
             GLib.Source.remove(this._releaseId);
             this._releaseId = 0;
         }
-    }
-
-    vfunc_event(event) {
-        const type = event.type();
-        if (type === Clutter.EventType.BUTTON_PRESS ||
-            type === Clutter.EventType.TOUCH_BEGIN)
-            this._ensureBuilt();
-        return super.vfunc_event(event);
-    }
-
-    vfunc_key_press_event(event) {
-        this._ensureBuilt();
-        return super.vfunc_key_press_event(event);
     }
 
     destroy() {

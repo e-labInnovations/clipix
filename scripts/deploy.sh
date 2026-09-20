@@ -12,7 +12,13 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 REMOTE_DIR="~/.local/share/gnome-shell/extensions/$UUID"
 
 cd "$ROOT"
-tar -cz --exclude 'gschemas.compiled' -f - "$UUID" | ssh "$HOST" "
+# COPYFILE_DISABLE and the ._* exclude keep macOS from shipping AppleDouble
+# sidecars, which land in schemas/ and make glib-compile-schemas fail.
+COPYFILE_DISABLE=1 tar -cz \
+    --exclude 'gschemas.compiled' \
+    --exclude '.DS_Store' \
+    --exclude '._*' \
+    -f - "$UUID" | ssh "$HOST" "
     set -e
     mkdir -p ~/.local/share/gnome-shell/extensions
     rm -rf $REMOTE_DIR
