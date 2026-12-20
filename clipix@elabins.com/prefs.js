@@ -278,7 +278,7 @@ export default class ClipixPreferences extends ExtensionPreferences {
 
         const paste = new Adw.SwitchRow({
             title: _('Paste on select'),
-            subtitle: _('Sends Ctrl+V to the focused window after picking an item'),
+            subtitle: _('Sends Ctrl+Shift+V in recognized terminals and Ctrl+V elsewhere'),
         });
         settings.bind('paste-on-select', paste, 'active', 0);
         menu.add(paste);

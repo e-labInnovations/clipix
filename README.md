@@ -29,7 +29,7 @@ pasted straight into the window you were working in.
 - **Snippets** — folders of text you paste often, editable in preferences
 - **Menus at the cursor** — not just in the panel
 - **Keyboard first** — `1`–`9` and `0` pick an entry inside the open folder
-- **Paste on select** — a synthetic `Ctrl+V` that works on Wayland *and* X11
+- **Paste on select** — sends `Ctrl+Shift+V` in recognized terminals and `Ctrl+V` elsewhere on Wayland and X11
 - **Panel icon** — the same menu, one click away
 
 <p align="center">
@@ -88,7 +88,7 @@ Both shortcuts are rebindable under **Preferences → Shortcuts**.
 | Remember across restarts | Persist the history to disk |
 | Label length | Characters of each clipping shown in the menu |
 | Show shortcut marks | Number the entries inside a folder |
-| Paste on select | Send `Ctrl+V` after picking an entry |
+| Paste on select | Send the focused app’s paste shortcut after picking an entry |
 | Show panel icon | Put the Clipix icon in the top bar |
 | Confirm before clearing | Ask before emptying the history |
 
@@ -155,7 +155,7 @@ Two traps that cost real time on this codebase:
 | `lib/store.js` | History and snippet persistence |
 | `lib/monitor.js` | Clipboard selection watcher |
 | `lib/menu.js` | Menu building and the cursor popup |
-| `lib/paste.js` | Synthetic `Ctrl+V` |
+| `lib/paste.js` | Terminal detection and synthetic paste shortcuts |
 | `lib/confirm.js` | Confirmation dialog |
 | `icons/` | Panel icon and logo |
 
